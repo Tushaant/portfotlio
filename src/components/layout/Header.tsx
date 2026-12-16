@@ -19,23 +19,31 @@ export function Header() {
 
   useEffect(() => {
     lastY.current = window.scrollY;
+    let frame = 0;
     const onScroll = () => {
-      const y = window.scrollY;
-      const delta = y - lastY.current;
-      setScrolled(y > 16);
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const y = window.scrollY;
+        const delta = y - lastY.current;
+        setScrolled(y > 16);
 
-      if (y < 80) {
-        setHidden(false);
-      } else if (delta > 6) {
-        setHidden(true);
-        setOpen(false);
-      } else if (delta < -6) {
-        setHidden(false);
-      }
-      lastY.current = y;
+        if (y < 80) {
+          setHidden(false);
+        } else if (delta > 8) {
+          setHidden(true);
+          setOpen(false);
+        } else if (delta < -8) {
+          setHidden(false);
+        }
+        lastY.current = y;
+      });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, []);
 
   const shouldHide = hidden || agentOpen;
