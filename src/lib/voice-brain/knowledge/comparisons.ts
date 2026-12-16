@@ -47,7 +47,7 @@ export const comparisons = [
     id: "automation-vs-autonomy",
     a: "workflow-automation",
     b: "autonomous-systems",
-    phrases: ["automation versus autonomous", "automation vs autonomy", "traditional automation versus autonomous", "difference between automation and autonomy"],
+    phrases: ["automation versus autonomous", "automation vs autonomy", "traditional automation versus autonomous", "difference between automation and autonomy", "difference between automation and autonomous agents"],
     text: "Automation follows a path you designed. A trigger fires, and the steps are known. Autonomy chooses actions as conditions change, with less approval on each step. Most enterprise processes should be automated with explicit exceptions, not autonomous. The difference is who is allowed to decide the next action.",
   }),
   comparison({
@@ -63,6 +63,17 @@ export const comparisons = [
     b: "mcp",
     phrases: ["tool calling versus mcp", "function calling vs mcp", "difference between tool calling and mcp"],
     text: "Tool calling is the model asking the application to run a function with arguments. MCP is one way to connect and describe those tools to the host. You can have tool calling against a private function with no MCP server. You can expose a tool through MCP and still validate every call in your application.",
+  }),
+  comparison({
+    id: "agent-vs-automation",
+    a: "ai-agent",
+    b: "workflow-automation",
+    phrases: [
+      "difference between an ai agent and automation",
+      "ai agent and automation",
+      "difference between automation and an ai agent",
+    ],
+    text: "An AI agent chooses its next step and can call tools. Automation follows a path that was written in advance. An agent is not just a more flexible workflow, and a workflow does not become an agent because one step uses a model. Use an agent when the next action depends on what the last step returned. Use automation when the path is already known.",
   }),
   comparison({
     id: "traditional-vs-ai-automation",

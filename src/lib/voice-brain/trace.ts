@@ -1,5 +1,6 @@
 export type VoiceTrace = {
   raw: string;
+  corrected: string | null;
   normalized: string;
   entities: string[];
   intent: string;

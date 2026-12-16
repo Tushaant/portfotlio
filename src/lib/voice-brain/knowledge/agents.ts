@@ -66,7 +66,7 @@ export const agentEntries = [
     id: "autonomous-systems",
     topic: "Autonomous systems",
     domain: "ai",
-    synonyms: ["autonomous ai", "autonomous systems", "autonomous system"],
+    synonyms: ["autonomous ai", "autonomous systems", "autonomous system", "autonomous agent", "autonomous agents"],
     definition: "systems that take actions toward a goal with little or no person in the loop for each step.",
     explanation:
       "Automation follows a designed path. Autonomy chooses among actions as conditions change. Most enterprise AI should be automated with review, not fully autonomous, because the cost of a wrong action is higher than the cost of a pause.",

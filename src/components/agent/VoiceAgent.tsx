@@ -104,7 +104,8 @@ export function VoiceAgent() {
   const agentLineRef = useRef("");
   const bargedRef = useRef(false);
   const listenRef = useRef<() => void>(() => undefined);
-  const askRef = useRef<(text: string) => void>(() => undefined);
+  const askRef = useRef<(text: string, alternatives?: { transcript: string; confidence?: number }[]) => void>(() => undefined);
+  const alternativesRef = useRef<{ transcript: string; confidence?: number }[]>([]);
   const briefRef = useRef<() => void>(() => undefined);
   const levelPublish = useRef(0);
 
@@ -209,7 +210,7 @@ export function VoiceAgent() {
     rec.lang = VOICE_CONFIG.VOICE_LANGUAGE;
     rec.interimResults = true;
     rec.continuous = true;
-    rec.maxAlternatives = 1;
+    rec.maxAlternatives = 3;
     recRef.current = rec;
     committedRef.current = "";
     interimRef.current = "";
@@ -237,7 +238,9 @@ export function VoiceAgent() {
       setPhase("listening");
       setPhase("thinking");
       stopRecognition();
-      askRef.current(text);
+      const heard = alternativesRef.current;
+      alternativesRef.current = [];
+      askRef.current(text, heard);
     };
 
     const bargeIn = () => {
@@ -263,11 +266,23 @@ export function VoiceAgent() {
       let finalText = "";
       let live = "";
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const alt = event.results[i][0];
+        const result = event.results[i];
+        const alt = result?.[0];
         const piece = alt?.transcript ?? "";
-        if (event.results[i].isFinal) {
+        if (result?.isFinal) {
           finalText += piece;
           if (typeof alt?.confidence === "number") confidenceRef.current = alt.confidence;
+          const count = result.length ?? 1;
+          const heard: { transcript: string; confidence?: number }[] = [];
+          for (let j = 0; j < count; j += 1) {
+            const option = result[j];
+            if (!option?.transcript) continue;
+            heard.push({
+              transcript: option.transcript,
+              confidence: typeof option.confidence === "number" ? option.confidence : undefined,
+            });
+          }
+          if (heard.length) alternativesRef.current = heard;
         } else live += piece;
       }
       if (finalText) {
@@ -378,7 +393,7 @@ export function VoiceAgent() {
   );
 
   const askBrain = useCallback(
-    async (transcript: string) => {
+    async (transcript: string, alternatives?: { transcript: string; confidence?: number }[]) => {
       const turnId = gate.claim(transcript);
       if (!turnId) {
         if (sessionRef.current && !mutedRef.current && phaseRef.current === "thinking") {
@@ -410,7 +425,12 @@ export function VoiceAgent() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
-          body: JSON.stringify({ message: transcript, channel: "voice", history }),
+          body: JSON.stringify({
+            message: transcript,
+            channel: "voice",
+            history,
+            alternatives: alternatives?.slice(0, 5),
+          }),
         });
         window.clearTimeout(timer);
         const data = (await res.json()) as {
@@ -448,8 +468,8 @@ export function VoiceAgent() {
   );
 
   useEffect(() => {
-    askRef.current = (text: string) => {
-      void askBrain(text);
+    askRef.current = (text: string, alternatives?: { transcript: string; confidence?: number }[]) => {
+      void askBrain(text, alternatives);
     };
   }, [askBrain]);
 
