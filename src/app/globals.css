@@ -347,12 +347,17 @@ body.hologram-light .neon-text {
  );
 }
 
+.site-backdrop {
+ contain: strict;
+}
+
 .orb {
  position: absolute;
  border-radius: 50%;
- filter: blur(60px);
+ filter: blur(48px);
  animation: orb-float 14s ease-in-out infinite;
  opacity: 0.4;
+ will-change: transform;
 }
 
 .orb-a {

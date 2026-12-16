@@ -21,10 +21,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null);
 
   useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const lenis = new Lenis({
-      duration: 1.15,
-      smoothWheel: true,
-      touchMultiplier: 1.4,
+      // Higher lerp settles each wheel tick in a few frames instead of lingering.
+      lerp: reduce ? 1 : 0.22,
+      wheelMultiplier: 1.35,
+      touchMultiplier: 1.15,
+      smoothWheel: !reduce,
     });
     lenisRef.current = lenis;
     let raf = 0;

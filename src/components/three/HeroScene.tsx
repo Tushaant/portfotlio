@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useUIStore } from "@/store/ui-store";
 
@@ -353,12 +353,36 @@ function Scene({ theme }: { theme: Theme }) {
 
 export function MotionScene({ className = "" }: { className?: string }) {
   const theme = useUIStore((s) => s.hologramMode);
+  const [playing, setPlaying] = useState(true);
+
+  useEffect(() => {
+    let timer = 0;
+    let paused = false;
+    const onScroll = () => {
+      if (!paused) {
+        paused = true;
+        setPlaying(false);
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        paused = false;
+        setPlaying(true);
+      }, 140);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   return (
     <div className={`absolute inset-0 ${className}`}>
       <Canvas
-        dpr={[1, 1.75]}
+        dpr={[1, 1.25]}
+        frameloop={playing ? "always" : "never"}
         camera={{ position: [0, 0, 8], fov: 45 }}
-        gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+        gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
       >
         <Scene theme={theme} />
       </Canvas>
