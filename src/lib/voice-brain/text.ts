@@ -1,10 +1,56 @@
+const SPOKEN_ACRONYMS = new Set([
+  "ai",
+  "api",
+  "etl",
+  "elt",
+  "jwt",
+  "kyc",
+  "llm",
+  "mcp",
+  "nps",
+  "okr",
+  "rag",
+  "roi",
+  "sql",
+  "sso",
+]);
+
+function collapseSpokenAcronyms(value: string) {
+  const tokens = value.split(" ").filter(Boolean);
+  const out: string[] = [];
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index] ?? "";
+    if (token.length === 1 && /[a-z]/.test(token)) {
+      let end = index;
+      const letters: string[] = [];
+      while (end < tokens.length) {
+        const next = tokens[end] ?? "";
+        if (next.length !== 1 || !/[a-z]/.test(next)) break;
+        letters.push(next);
+        end += 1;
+      }
+      const joined = letters.join("");
+      if (letters.length >= 2 && SPOKEN_ACRONYMS.has(joined)) {
+        out.push(joined);
+        index = end;
+        continue;
+      }
+    }
+    out.push(token);
+    index += 1;
+  }
+  return out.join(" ");
+}
+
 export function normalize(value: string) {
-  return value
+  const spaced = value
     .toLowerCase()
     .replace(/[’']/g, "'")
-    .replace(/[^a-z0-9+.#/\s-]/g, " ")
+    .replace(/[^a-z0-9'\s-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  return collapseSpokenAcronyms(spaced);
 }
 
 const STOP = new Set([

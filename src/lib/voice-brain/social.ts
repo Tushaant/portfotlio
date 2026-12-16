@@ -1,6 +1,6 @@
 import type { Thread, VoiceIntent } from "./types";
 import { entryById } from "./knowledge";
-import { sentences, variant } from "./text";
+import { normalize, sentences, variant } from "./text";
 
 export type SocialHit = { intent: VoiceIntent; text: string };
 
@@ -12,9 +12,9 @@ function topicLine(thread: Thread) {
 }
 
 export function socialReply(message: string, thread: Thread): SocialHit | null {
-  const q = message.trim();
+  const q = normalize(message);
   if (!q) return null;
-  const seed = q.toLowerCase();
+  const seed = q;
 
   if (/^(bye|goodbye|good bye|see you|that'?s all|that is all|we'?re done|we are done)\b/i.test(q)) {
     return {
@@ -45,7 +45,7 @@ export function socialReply(message: string, thread: Thread): SocialHit | null {
     return { intent: "REPEAT_REQUEST", text: thread.lastAssistant };
   }
 
-  if (/^(how are you|how's it going|how have you been|how are you doing)\b/i.test(q)) {
+  if (/^(how are you( doing)?( today)?|how's it going|how have you been|how're you)\b/i.test(q)) {
     return {
       intent: "SOCIAL_CONVERSATION",
       text: variant(seed, [
