@@ -77,13 +77,12 @@ function AvatarPortrait() {
   const level = useUIStore((state) => state.voiceLevel);
 
   return (
-    <div className="relative mx-auto w-full max-w-[560px]">
-      <div className={`pointer-events-none absolute inset-x-[8%] top-[6%] h-[78%] rounded-full blur-2xl ${HERO_HALO[phase]}`} />
-      <div className="pointer-events-none absolute left-1/2 top-[8%] h-[62%] w-[78%] -translate-x-1/2 rounded-full border border-cyan-200/20 shadow-[0_0_60px_rgba(139,92,246,0.28)]" />
-      <div className="relative h-[300px] sm:h-[380px] md:h-[min(560px,64vh)]">
+    <div className="relative mx-auto w-full max-w-[34rem]">
+      <div className={`pointer-events-none absolute left-1/2 top-[16%] h-[62%] w-[70%] -translate-x-1/2 rounded-full blur-3xl ${HERO_HALO[phase]}`} />
+      <div className="relative aspect-[819/770] w-full">
         <TushantAvatar state={phase} audioLevel={level} speaking={phase === "speaking"} />
       </div>
-      <div className="relative z-10 -mt-8 flex justify-center px-3">
+      <div className="relative z-10 mt-3 flex justify-center px-3">
         <HeroVoiceAffordance />
       </div>
     </div>
