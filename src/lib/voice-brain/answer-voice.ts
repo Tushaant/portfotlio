@@ -5,9 +5,10 @@ import { ambiguousAnswer, enforceThirdPerson, outsideAnswer, partialAnswer } fro
 import { buildThread, isFollowUp, isPortfolioQuestion, portfolioEntity } from "./context";
 import { angleOf, composeEntry, intentFor, scopeFor } from "./compose";
 import { entryById } from "./knowledge";
-import { bestEntry, findComparison } from "./retrieve";
+import { bestEntries, findComparison } from "./retrieve";
 import { socialReply } from "./social";
-import type { VoiceAnswer, VoiceIntent, VoiceScope } from "./types";
+import { traceVoice, type VoiceTrace } from "./trace";
+import type { Thread, VoiceAnswer, VoiceIntent, VoiceScope } from "./types";
 import { normalize } from "./text";
 
 function pack(
@@ -23,11 +24,24 @@ function pack(
   };
 }
 
-function substantiveRemainder(message: string) {
-  const rest = message.replace(/^(hi|hello|hey|good morning|good afternoon|good evening)\b[,!. ]*/i, "").trim();
-  if (!rest || normalize(rest) === normalize(message)) return message;
-  if (bestEntry(rest) || isPortfolioQuestion(rest) || isFollowUp(rest)) return rest;
-  return message;
+const INCOMPLETE =
+  /^(about|tell me|tell me about|what about|how about|explain|can you|can you tell me|do you know|do you know about|what is|what's|how is it|how is that)$/;
+
+function isIncomplete(text: string) {
+  return INCOMPLETE.test(text);
+}
+
+function personQuestion(text: string) {
+  return /\b(about him|tell me about him|who is he|what does he|what has he|his experience|his work|his career|his projects|he built|he do)\b/.test(
+    text,
+  );
+}
+
+function portfolioPrompt(text: string) {
+  if (/\bwhat does he do\b/.test(text)) return "what does he do now";
+  if (/\bwhat has he built\b|\bwhat did he build\b|\bhe built\b/.test(text)) return "tell me about his projects";
+  if (/\bhis experience\b|\bhis career\b|\bhis work\b/.test(text)) return "Tell me about Tushant's career";
+  return "Tell me about Tushant";
 }
 
 function portfolioReply(question: string, project: boolean): VoiceAnswer | null {
@@ -51,99 +65,204 @@ function portfolioReply(question: string, project: boolean): VoiceAnswer | null 
   };
 }
 
+function finish(answer: VoiceAnswer, trace: VoiceTrace): VoiceAnswer {
+  trace.intent = answer.intent;
+  trace.domain = answer.scope;
+  trace.topic = answer.topic ?? trace.topic;
+  traceVoice(trace);
+  return answer;
+}
+
 export function answerVoice(message: string, history: AgentTurn[] = []): VoiceAnswer {
-  const asked = message.trim();
-  if (!asked) {
-    return pack("Ask me whenever you're ready.", {
-      intent: "UNKNOWN",
-      scope: "AMBIGUOUS",
-      sources: ["voice.clarification"],
-      knowledgeGap: false,
-    });
+  const raw = message.trim();
+  const normalized = normalize(raw);
+  const thread: Thread = buildThread(history, raw);
+  const hits = normalized ? bestEntries(normalized, 3) : [];
+  const trace: VoiceTrace = {
+    raw,
+    normalized,
+    entities: [],
+    intent: "UNKNOWN",
+    topic: thread.topicId,
+    resolvedReference: null,
+    domain: thread.domain ?? "none",
+    retrievedIds: hits.map((hit) => hit.entry.id),
+    scores: hits.map((hit) => Number(hit.score.toFixed(2))),
+    coverage: "unsupported",
+    path: "unresolved",
+    fallbackReason: null,
+  };
+
+  if (!normalized) {
+    trace.coverage = "ambiguous";
+    trace.path = "clarification";
+    trace.fallbackReason = "empty_transcript";
+    return finish(
+      pack("Ask me whenever you're ready.", {
+        intent: "CLARIFICATION",
+        scope: "AMBIGUOUS",
+        sources: ["voice.clarification"],
+      }),
+      trace,
+    );
   }
 
-  const thread = buildThread(history, asked);
-  const social = socialReply(asked, thread);
+  const social = socialReply(normalized, thread);
   if (social) {
-    return pack(social.text, {
-      intent: social.intent,
-      scope: "SOCIAL",
-      sources: ["voice.social"],
-      topic: thread.topicId ?? undefined,
-    });
+    trace.coverage = "supported";
+    trace.path = "social";
+    trace.entities = ["social"];
+    return finish(
+      pack(social.text, {
+        intent: social.intent,
+        scope: "SOCIAL",
+        sources: ["voice.social"],
+        topic: thread.topicId ?? undefined,
+      }),
+      trace,
+    );
   }
 
-  const effective = substantiveRemainder(asked);
+  const aboutPerson = personQuestion(normalized);
+  if (aboutPerson) trace.entities.push("person:tushant");
+  trace.resolvedReference = aboutPerson ? "Tushant" : null;
+
+  if (isIncomplete(normalized)) {
+    trace.coverage = "ambiguous";
+    trace.path = "clarification";
+    trace.fallbackReason = "incomplete_utterance";
+    return finish(
+      pack("What should I tell you about?", {
+        intent: "CLARIFICATION",
+        scope: "AMBIGUOUS",
+        sources: ["voice.clarification"],
+      }),
+      trace,
+    );
+  }
+
+  const effective = normalized;
   const follow = isFollowUp(effective);
-  const direct = bestEntry(effective);
-  const comparison =
-    /\b(versus|vs|difference|different|compared|compare)\b/i.test(effective)
-      ? findComparison(effective, direct?.entry.id === thread.topicId ? thread.topicId : thread.topicId)
-      : null;
+  const anaphora =
+    /\b(it|that|this|its|they|them|those)\b/.test(effective) ||
+    /^(why|how can we|tell me more|go on)\b/.test(effective);
+  const direct = hits[0] ?? null;
+  const comparisonAsked = /\b(versus|vs|difference|different|compared|compare)\b/.test(effective);
+  const comparison = comparisonAsked ? findComparison(effective, thread.topicId) : null;
 
-  if (comparison && !(isPortfolioQuestion(effective) && /\b(his|he|tushant)\b/i.test(effective))) {
-    return pack(comparison.text, {
-      intent: "COMPARISON_REQUEST",
-      scope: "APPROVED_AI_TECH_KNOWLEDGE",
-      sources: [`compare.${comparison.id}`],
-      topic: comparison.id,
-    });
+  if (comparison && !aboutPerson) {
+    trace.coverage = "supported";
+    trace.path = "comparison";
+    trace.retrievedIds = [comparison.id, comparison.a, comparison.b];
+    trace.resolvedReference = thread.topicId;
+    return finish(
+      pack(comparison.text, {
+        intent: "COMPARISON_REQUEST",
+        scope: "APPROVED_AI_TECH_KNOWLEDGE",
+        sources: [`compare.${comparison.id}`],
+        topic: thread.topicId ?? comparison.id,
+      }),
+      trace,
+    );
   }
 
-  if (/\b(versus|vs|difference|different|compared|compare)\b/i.test(effective)) {
+  if (comparisonAsked && !aboutPerson) {
     const known = direct?.entry.topic || (thread.topicId ? entryById(thread.topicId)?.topic : "");
-    if (known) {
-      return pack(partialAnswer(known, effective), {
-        intent: "COMPARISON_REQUEST",
-        scope: "PARTIALLY_SUPPORTED",
-        sources: ["voice.partial"],
-        topic: direct?.entry.id,
-        knowledgeGap: true,
-      });
+    if (known && direct) {
+      trace.coverage = "partial";
+      trace.path = "partial";
+      trace.fallbackReason = "comparison_missing_one_side";
+      return finish(
+        pack(partialAnswer(known, effective), {
+          intent: "COMPARISON_REQUEST",
+          scope: "PARTIALLY_SUPPORTED",
+          sources: ["voice.partial"],
+          topic: direct.entry.id,
+          knowledgeGap: true,
+        }),
+        trace,
+      );
     }
   }
 
-  const aboutPortfolio =
-    isPortfolioQuestion(effective) ||
-    (follow && thread.domain === "portfolio" && !direct);
-
+  const aboutPortfolio = aboutPerson || isPortfolioQuestion(effective) || (follow && thread.domain === "portfolio" && !direct);
   if (aboutPortfolio) {
     const entity = portfolioEntity(effective) || thread.entity;
-    let question = follow && entity && !portfolioEntity(effective) ? `About ${entity}. ${effective}` : effective;
+    let question = aboutPerson ? portfolioPrompt(effective) : effective;
+    if (!aboutPerson && follow && entity && !portfolioEntity(effective)) question = `About ${entity}. ${effective}`;
     question = question.replace(/\bdpi\b/gi, "Dairy Profit Intelligence");
     if (/^what is\b/i.test(question) && /\b(ivy|amey|dairy profit|oraczen|tushant)\b/i.test(question)) {
       question = question.replace(/^what is\b/i, "Tell me about");
     }
     const project = /\b(ivy|amey|dpi|dairy profit|farm credit)\b/i.test(`${question} ${entity ?? ""}`);
     const portfolio = portfolioReply(question, project);
-    if (portfolio) return portfolio;
+    if (portfolio) {
+      trace.coverage = "supported";
+      trace.path = "portfolio";
+      trace.retrievedIds = portfolio.sources;
+      trace.entities.push(entity ?? "tushant");
+      return finish(portfolio, trace);
+    }
+    if (aboutPerson) {
+      trace.coverage = "ambiguous";
+      trace.path = "clarification";
+      trace.fallbackReason = "unresolved_person";
+      return finish(
+        pack("Do you mean Tushant?", {
+          intent: "CLARIFICATION",
+          scope: "AMBIGUOUS",
+          sources: ["voice.clarification"],
+        }),
+        trace,
+      );
+    }
   }
 
-  const entry = direct?.entry || (follow ? entryById(thread.topicId) : null);
-  if (!entry && follow) {
-    return pack(ambiguousAnswer(effective), {
-      intent: "CLARIFICATION",
-      scope: "AMBIGUOUS",
-      sources: ["voice.clarification"],
-    });
+  const entry = direct?.entry || (anaphora ? entryById(thread.topicId) : null);
+  if (!entry && anaphora) {
+    trace.coverage = "ambiguous";
+    trace.path = "clarification";
+    trace.fallbackReason = "unresolved_reference";
+    return finish(
+      pack(ambiguousAnswer(effective), {
+        intent: "CLARIFICATION",
+        scope: "AMBIGUOUS",
+        sources: ["voice.clarification"],
+      }),
+      trace,
+    );
   }
 
   if (entry && (direct || follow)) {
     const switched = Boolean(direct && thread.topicId && direct.entry.id !== thread.topicId);
     const angle = angleOf(effective);
-    const text = composeEntry(entry, angle, effective);
-    return pack(text, {
-      intent: intentFor(entry, follow && !switched, angle),
-      scope: scopeFor(entry),
-      sources: [`knowledge.${entry.id}`],
-      topic: entry.id,
-    });
+    trace.coverage = "supported";
+    trace.path = "knowledge";
+    trace.retrievedIds = [entry.id];
+    trace.scores = direct ? [Number(direct.score.toFixed(2))] : trace.scores;
+    trace.resolvedReference = anaphora ? entry.id : trace.resolvedReference;
+    return finish(
+      pack(composeEntry(entry, angle, effective), {
+        intent: intentFor(entry, follow && !switched, angle),
+        scope: scopeFor(entry),
+        sources: [`knowledge.${entry.id}`],
+        topic: entry.id,
+      }),
+      trace,
+    );
   }
 
-  return pack(outsideAnswer(effective), {
-    intent: "UNKNOWN",
-    scope: "OUTSIDE_KNOWLEDGE_SCOPE",
-    sources: ["voice.outside", "cms.contact"],
-    knowledgeGap: true,
-  });
+  const offered = /reach Tushant|contact section on his portfolio/i.test(thread.lastAssistant);
+  trace.coverage = "unsupported";
+  trace.path = "outside";
+  trace.fallbackReason = "no_supported_entry";
+  return finish(
+    pack(outsideAnswer(effective, offered), {
+      intent: "UNKNOWN",
+      scope: "OUTSIDE_KNOWLEDGE_SCOPE",
+      sources: ["voice.outside", "cms.contact"],
+      knowledgeGap: true,
+    }),
+    trace,
+  );
 }

@@ -26,7 +26,7 @@ export const comparisons = [
     id: "hybrid-vs-rag",
     a: "hybrid-search",
     b: "rag",
-    phrases: ["hybrid search versus rag", "hybrid vs rag", "different from rag", "difference between hybrid search and rag", "how is hybrid search different from rag"],
+    phrases: ["hybrid search versus rag", "hybrid vs rag", "different from rag", "difference between hybrid search and rag", "how is hybrid search different from rag", "how is rag different from hybrid search"],
     text: "Hybrid search is a retrieval technique. It combines keyword matching with semantic matching so the right passage is more likely to surface. RAG is the broader architecture. RAG retrieves information, by hybrid search or by some other method, and then uses that information to ground a language model's answer. You can do hybrid search without generating anything, and you can do RAG with a weaker search. They are not interchangeable.",
   }),
   comparison({

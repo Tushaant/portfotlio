@@ -99,4 +99,50 @@ assert.doesNotMatch(answerVoice("Thanks").displayText, /I don't have that inform
 const chatHello = answerFromPortfolio("Hello", { channel: "chat" });
 assert.match(chatHello.answer, /What would you like to know/);
 
+const failure: AgentTurn[] = [];
+const howAreYou = say("How are you doing?", failure);
+assert.equal(howAreYou.scope, "SOCIAL");
+assert.match(howAreYou.displayText, /good|well|ready|talk/i);
+assert.doesNotMatch(howAreYou.displayText, /reach Tushant/i);
+
+const aboutHim = say("Can you tell me about him?", failure);
+assert.equal(aboutHim.scope, "VERIFIED_PORTFOLIO");
+assert.match(aboutHim.displayText, /Tushant/);
+assert.match(aboutHim.displayText, /\b(He|His)\b/);
+assert.doesNotMatch(aboutHim.displayText, /I have worked|I led a team|My experience includes/i);
+
+const spelled = say("About R A G.", failure);
+assert.equal(spelled.topic, "rag");
+assert.match(spelled.displayText, /retriev/i);
+assert.doesNotMatch(spelled.displayText, /reach Tushant/i);
+
+const versus = say("How is it different from hybrid search?", failure);
+assert.equal(versus.intent, "COMPARISON_REQUEST");
+assert.match(versus.displayText, /retrieval technique|broader|not interchangeable/i);
+assert.doesNotMatch(versus.displayText, /reach Tushant/i);
+
+const mcp = say("What about MCP?", failure);
+assert.equal(mcp.topic, "mcp");
+assert.match(mcp.displayText, /tool|context/i);
+
+const backlog = say("Tell me about backlog management.", failure);
+assert.equal(backlog.scope, "APPROVED_PRODUCT_MANAGEMENT_KNOWLEDGE");
+assert.match(backlog.displayText, /order|refine|sprint/i);
+
+assert.match(answerVoice("About RAG.").displayText, /retriev/i);
+assert.match(answerVoice("Do you know about RAG?").displayText, /retriev/i);
+assert.match(answerVoice("What is Retrieval-Augmented Generation?").displayText, /retriev/i);
+assert.equal(answerVoice("What is agentic AI?").topic, "agentic-ai");
+
+const unsupported = say("Tell me about the secret recipe for immortality.", failure);
+assert.equal(unsupported.scope, "OUTSIDE_KNOWLEDGE_SCOPE");
+assert.match(unsupported.displayText, /verified|won't|invent|make something up/i);
+assert.match(unsupported.displayText, /reach Tushant/i);
+const repeated = say("What about tomorrow's cricket score?", failure);
+assert.equal(repeated.scope, "OUTSIDE_KNOWLEDGE_SCOPE");
+assert.doesNotMatch(repeated.displayText, /8586023101/);
+
+const chatRag = answerFromPortfolio("About RAG.", { channel: "chat" });
+assert.doesNotMatch(chatRag.answer, /I'm good/);
+
 console.log("voice-brain tests passed");

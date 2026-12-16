@@ -21,7 +21,7 @@ export function isPortfolioQuestion(text: string) {
   const q = normalize(text);
   if (!q) return false;
   if (PORTFOLIO.test(q)) return true;
-  if (/\b(who is he|his experience|his work|his career|his leadership|his impact|his projects|what products has he|what technologies has he|what did he|business impact he)\b/.test(q)) {
+  if (/\b(who is he|about him|tell me about him|what does he|what has he|his experience|his work|his career|his leadership|his impact|his projects|what products has he|what technologies has he|what did he|business impact he)\b/.test(q)) {
     return true;
   }
   return false;

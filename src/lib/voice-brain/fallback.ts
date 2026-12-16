@@ -12,7 +12,14 @@ export function contactSentence() {
   return "You can use the contact section on his portfolio.";
 }
 
-export function outsideAnswer(seed: string) {
+export function outsideAnswer(seed: string, alreadyOffered = false) {
+  if (alreadyOffered) {
+    return variant(`${seed} again`, [
+      "I still don't have verified information on that, so I won't invent it.",
+      "That's another topic I can't cover from the verified library.",
+      "I don't have a reliable source for that either, so I won't guess.",
+    ]);
+  }
   const contact = contactSentence();
   return variant(seed, [
     `I don't have verified information about that topic at the moment. I don't want to guess. ${contact}`,
@@ -36,7 +43,6 @@ export function partialAnswer(known: string, seed: string) {
       `The part I can speak to is ${known}.`,
     ]),
     "I don't have verified coverage for the rest of that, so I won't guess at it.",
-    contactSentence(),
   );
 }
 
