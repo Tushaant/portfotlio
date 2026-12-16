@@ -316,14 +316,16 @@ function NeuralGraph({ theme }: { theme: Theme }) {
             <meshStandardMaterial
               color="#FFFFFF"
               emissive="#F9E498"
-              emissiveIntensity={0.35}
+              emissiveIntensity={0.45}
               metalness={0.2}
               roughness={0.35}
+              transparent
+              opacity={0.22}
             />
           </mesh>
           <mesh position={[0, 0, 0.16]}>
             <planeGeometry args={[1.05, 1.05]} />
-            <meshBasicMaterial color="#FFFFFF" />
+            <meshBasicMaterial color="#F9E498" transparent opacity={0.08} />
           </mesh>
           {/* gold rim */}
           <mesh position={[0, 0, 0.14]} rotation={[0, 0, Math.PI / 4]}>
