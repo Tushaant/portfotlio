@@ -1,7 +1,7 @@
 import type { KnowledgeEntry, VoiceIntent, VoiceScope } from "./types";
 import { sentences, variant } from "./text";
 
-export type Angle = "default" | "why" | "limits" | "improve" | "example" | "detail" | "opinion";
+export type Angle = "default" | "why" | "limits" | "improve" | "example" | "detail" | "opinion" | "brief" | "how";
 
 export function angleOf(message: string): Angle {
   const q = message.toLowerCase();
@@ -52,6 +52,8 @@ export function composeEntry(entry: KnowledgeEntry, angle: Angle, seed: string) 
       entry.example,
     );
   }
+  if (angle === "brief") return lead(entry, seed);
+  if (angle === "how") return sentences(entry.howItWorks, entry.example);
   if (angle === "detail") {
     return sentences(lead(entry, seed), entry.explanation, entry.howItWorks, entry.example);
   }

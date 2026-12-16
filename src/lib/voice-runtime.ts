@@ -447,7 +447,7 @@ export type SpeechRecognitionLike = {
   onresult:
     | ((ev: Event & {
         resultIndex: number;
-        results: { length: number; [i: number]: { isFinal: boolean; [j: number]: SpeechAlt } };
+        results: { length: number; [i: number]: { isFinal: boolean; length?: number; [j: number]: SpeechAlt } };
       }) => void)
     | null;
   onerror: ((ev: Event & { error: string }) => void) | null;

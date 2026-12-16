@@ -70,7 +70,7 @@ export const aiEntries = [
     id: "llm",
     topic: "Large language model",
     domain: "ai",
-    synonyms: ["large language model", "large language models", "llm", "llms"],
+    synonyms: ["large language model", "large language models", "llm", "llms", "llm fundamentals"],
     definition: "a model trained on huge amounts of text to predict language, so it can answer, summarize, and follow instructions.",
     explanation:
       "An LLM is not an agent by itself. It produces text from a prompt. Product value comes from what you put in the prompt, what tools it may call, and how you check the result. Bigger is not automatically better for a narrow enterprise task.",

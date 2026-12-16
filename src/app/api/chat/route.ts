@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { answerFromPortfolio, type AgentChannel, type AgentTurn } from "@/lib/agent";
 import { answerVoice } from "@/lib/voice-brain/answer-voice";
+import type { TranscriptAlternative } from "@/lib/voice-brain/vocabulary";
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,7 +15,16 @@ export async function POST(req: NextRequest) {
         }))
       : [];
     if (channel === "voice") {
-      return NextResponse.json(answerVoice(message, history));
+      const alternatives = Array.isArray(body.alternatives)
+        ? (body.alternatives as TranscriptAlternative[])
+            .slice(0, 5)
+            .map((item) => ({
+              transcript: String(item?.transcript || "").slice(0, 500),
+              confidence: typeof item?.confidence === "number" ? item.confidence : undefined,
+            }))
+            .filter((item) => item.transcript)
+        : undefined;
+      return NextResponse.json(answerVoice(message, history, { alternatives }));
     }
     const result = answerFromPortfolio(message, { channel, history });
     return NextResponse.json(result);

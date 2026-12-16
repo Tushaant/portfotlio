@@ -3,19 +3,23 @@ import type { AgentTurn } from "../agent-types";
 import { presentAnswer } from "../speech-renderer";
 import { ambiguousAnswer, enforceThirdPerson, outsideAnswer, partialAnswer } from "./fallback";
 import { buildThread, isFollowUp, isPortfolioQuestion, portfolioEntity } from "./context";
-import { angleOf, composeEntry, intentFor, scopeFor } from "./compose";
+import { angleOf, composeEntry, intentFor, scopeFor, type Angle } from "./compose";
 import { entryById } from "./knowledge";
 import { bestEntries, findComparison } from "./retrieve";
 import { socialReply } from "./social";
 import { traceVoice, type VoiceTrace } from "./trace";
 import type { Thread, VoiceAnswer, VoiceIntent, VoiceScope } from "./types";
 import { normalize } from "./text";
+import { correctTranscript, type TranscriptAlternative } from "./vocabulary";
+
+const AGENT_TOPICS = new Set(["agentic-ai", "ai-agent", "autonomous-systems", "workflow-automation", "multi-agent"]);
 
 function pack(
   text: string,
   fields: { intent: VoiceIntent; scope: VoiceScope; sources: string[]; topic?: string; knowledgeGap?: boolean },
+  maxWords = 90,
 ): VoiceAnswer {
-  const presented = presentAnswer(text, 90);
+  const presented = presentAnswer(text, maxWords);
   return {
     answer: presented.displayText,
     displayText: presented.displayText,
@@ -73,13 +77,48 @@ function finish(answer: VoiceAnswer, trace: VoiceTrace): VoiceAnswer {
   return answer;
 }
 
-export function answerVoice(message: string, history: AgentTurn[] = []): VoiceAnswer {
+function discourseMove(text: string, thread: Thread): { angle: Angle; topicId: string; preface?: string } | { clarify: string } | null {
+  const brief = /^(tell me in short words|in short words|explain that simply|explain simply|say that simply|keep it short|in short)$/.test(text);
+  const elaborate = /^(can you elaborate|please elaborate|elaborate|go deeper|in more detail)$/.test(text);
+  const how = /^how does (it|that) work$/.test(text);
+  const bareDifference = /^(what is the difference|what's the difference)$/.test(text);
+  const aboutAgents = /^what about (ai )?agents$/.test(text);
+  if (!brief && !elaborate && !how && !bareDifference && !aboutAgents) return null;
+  if (aboutAgents) {
+    const explicit = /^what about ai agents$/.test(text);
+    if (!explicit && (!thread.topicId || !AGENT_TOPICS.has(thread.topicId))) {
+      return { clarify: "Do you mean an AI agent, agentic AI, or automation?" };
+    }
+    const preface =
+      thread.topicId === "agentic-ai"
+        ? "An AI agent is one component inside agentic AI, not the whole workflow."
+        : thread.topicId === "workflow-automation"
+          ? "Automation follows a fixed path. An AI agent chooses steps and can use tools. They are not the same thing."
+          : thread.topicId === "autonomous-systems"
+            ? "An autonomous agent acts with little review. An AI agent can still stop for a person."
+            : undefined;
+    return { angle: "brief", topicId: "ai-agent", preface };
+  }
+  if (!thread.topicId) return { clarify: "Which part should I stay with?" };
+  if (bareDifference) return { clarify: `Difference between ${entryById(thread.topicId)?.topic ?? "that"} and what?` };
+  if (brief) return { angle: "brief", topicId: thread.topicId };
+  if (how) return { angle: "how", topicId: thread.topicId };
+  return { angle: "detail", topicId: thread.topicId };
+}
+
+export function answerVoice(
+  message: string,
+  history: AgentTurn[] = [],
+  options: { alternatives?: TranscriptAlternative[] } = {},
+): VoiceAnswer {
   const raw = message.trim();
-  const normalized = normalize(raw);
   const thread: Thread = buildThread(history, raw);
-  const hits = normalized ? bestEntries(normalized, 3) : [];
+  const correction = correctTranscript(raw, { topicId: thread.topicId, alternatives: options.alternatives });
+  const normalized = normalize(correction.ambiguous ? raw : correction.corrected);
+  const hits = normalized && !correction.ambiguous ? bestEntries(normalized, 3) : [];
   const trace: VoiceTrace = {
     raw,
+    corrected: correction.ambiguous ? null : correction.corrected,
     normalized,
     entities: [],
     intent: "UNKNOWN",
@@ -92,6 +131,21 @@ export function answerVoice(message: string, history: AgentTurn[] = []): VoiceAn
     path: "unresolved",
     fallbackReason: null,
   };
+
+  if (correction.ambiguous && correction.clarification) {
+    trace.coverage = "ambiguous";
+    trace.path = "clarification";
+    trace.fallbackReason = "ambiguous_transcript";
+    trace.entities = correction.applied;
+    return finish(
+      pack(correction.clarification, {
+        intent: "CLARIFICATION",
+        scope: "AMBIGUOUS",
+        sources: ["voice.vocabulary"],
+      }),
+      trace,
+    );
+  }
 
   if (!normalized) {
     trace.coverage = "ambiguous";
@@ -126,6 +180,42 @@ export function answerVoice(message: string, history: AgentTurn[] = []): VoiceAn
   const aboutPerson = personQuestion(normalized);
   if (aboutPerson) trace.entities.push("person:tushant");
   trace.resolvedReference = aboutPerson ? "Tushant" : null;
+
+  const discourse = discourseMove(normalized, thread);
+  if (discourse && "clarify" in discourse) {
+    trace.coverage = "ambiguous";
+    trace.path = "clarification";
+    trace.fallbackReason = "ambiguous_follow_up";
+    trace.resolvedReference = thread.topicId;
+    return finish(
+      pack(discourse.clarify, {
+        intent: "CLARIFICATION",
+        scope: "AMBIGUOUS",
+        sources: ["voice.clarification"],
+        topic: thread.topicId ?? undefined,
+      }),
+      trace,
+    );
+  }
+  if (discourse && "topicId" in discourse) {
+    const entry = entryById(discourse.topicId);
+    if (entry) {
+      const body = composeEntry(entry, discourse.angle, normalized);
+      trace.coverage = "supported";
+      trace.path = "knowledge";
+      trace.resolvedReference = discourse.topicId;
+      trace.retrievedIds = [entry.id];
+      return finish(
+        pack([discourse.preface, body].filter(Boolean).join(" "), {
+          intent: discourse.angle === "brief" ? "FOLLOW_UP" : "EXPLANATION_REQUEST",
+          scope: scopeFor(entry),
+          sources: [`knowledge.${entry.id}`],
+          topic: entry.id,
+        }, discourse.angle === "brief" ? 45 : 90),
+        trace,
+      );
+    }
+  }
 
   if (isIncomplete(normalized)) {
     trace.coverage = "ambiguous";

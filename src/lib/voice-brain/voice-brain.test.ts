@@ -3,6 +3,8 @@ import { answerFromPortfolio } from "../agent.ts";
 import { cms } from "../cms.ts";
 import { answerVoice } from "./answer-voice.ts";
 import type { AgentTurn } from "./types.ts";
+import { correctTranscript } from "./vocabulary.ts";
+import { VOICE_CONFIG } from "../voice-config.ts";
 
 function say(message: string, history: AgentTurn[]) {
   const heard = [...history, { role: "user" as const, content: message }];
@@ -144,5 +146,81 @@ assert.doesNotMatch(repeated.displayText, /8586023101/);
 
 const chatRag = answerFromPortfolio("About RAG.", { channel: "chat" });
 assert.doesNotMatch(chatRag.answer, /I'm good/);
+
+assert.equal(VOICE_CONFIG.VOICE_LANGUAGE, "en-IN");
+
+const phrases: Array<[string, string, RegExp]> = [
+  ["What is agentic AI?", "agentic-ai", /workflow|steps|bounded/i],
+  ["Explain autonomous agents.", "autonomous-systems", /little or no person|autonomous/i],
+  ["What is the difference between an AI agent and automation?", "agent-vs-automation", /fixed path|written in advance|not the same|chooses/i],
+  ["Explain RAG.", "rag", /retriev/i],
+  ["What is hybrid search?", "hybrid-search", /keyword/i],
+  ["How does MCP work?", "mcp", /tool|server|context/i],
+  ["What is an API?", "api", /contract|request/i],
+  ["Explain LLM fundamentals.", "llm", /language|token|prompt/i],
+  ["What is backlog management?", "backlog", /order|refine|sprint/i],
+  ["How do you prioritize a product backlog?", "backlog", /order|value|priorit/i],
+];
+for (const [question, topic, pattern] of phrases) {
+  const result = answerVoice(question);
+  assert.equal(result.topic, topic, question);
+  assert.match(result.displayText, pattern, question);
+  assert.notEqual(result.scope, "OUTSIDE_KNOWLEDGE_SCOPE", question);
+}
+
+assert.equal(answerVoice("Explain autonomous agents.").topic, "autonomous-systems");
+assert.notEqual(answerVoice("What is agentic AI?").topic, "ai-agent");
+assert.notEqual(answerVoice("What is agentic AI?").topic, "workflow-automation");
+
+const spelledRag = answerVoice("R A G");
+assert.equal(spelledRag.topic, "rag");
+assert.equal(answerVoice("M C P").topic, "mcp");
+assert.equal(answerVoice("A P I").topic, "api");
+assert.equal(answerVoice("L L M").topic, "llm");
+
+const bareMishear = answerVoice("Genital AI");
+assert.equal(bareMishear.scope, "AMBIGUOUS");
+assert.match(bareMishear.displayText, /Did you mean agentic AI/);
+assert.doesNotMatch(bareMishear.displayText, /underwriter|workflow says/);
+const kept = correctTranscript("Genital AI");
+assert.equal(kept.raw, "Genital AI");
+assert.equal(kept.ambiguous, true);
+assert.notEqual(kept.corrected.toLowerCase(), "agentic ai");
+
+const contextual = answerVoice("What is genital AI in an agent workflow?");
+assert.equal(contextual.topic, "agentic-ai");
+assert.doesNotMatch(contextual.displayText, /Did you mean/);
+
+const voiced = answerVoice("Genital AI", [], {
+  alternatives: [
+    { transcript: "Genital AI", confidence: 0.42 },
+    { transcript: "agentic AI", confidence: 0.91 },
+  ],
+});
+assert.equal(voiced.scope, "AMBIGUOUS");
+
+const agentThread: AgentTurn[] = [];
+const introduced = say("What is agentic AI?", agentThread);
+assert.equal(introduced.topic, "agentic-ai");
+const short = say("Tell me in short words.", agentThread);
+assert.equal(short.topic, "agentic-ai");
+assert.match(short.displayText, /steps|bounded|autonomy/i);
+assert.doesNotMatch(short.displayText, /underwriter/);
+const plain = say("Explain that simply.", agentThread);
+assert.equal(plain.topic, "agentic-ai");
+assert.doesNotMatch(plain.displayText, /reach Tushant/i);
+const more = say("Can you elaborate?", agentThread);
+assert.match(more.displayText, /workflow|steps|tools/i);
+const agents = say("What about agents?", agentThread);
+assert.equal(agents.topic, "ai-agent");
+assert.match(agents.displayText, /component|not the whole workflow/i);
+const works = say("How does it work?", agentThread);
+assert.match(works.displayText, /tool|step|observe/i);
+const difference = say("What's the difference?", agentThread);
+assert.equal(difference.scope, "AMBIGUOUS");
+assert.match(difference.displayText, /and what/i);
+
+const chatMishear = answerFromPortfolio("Genital AI", { channel: "chat" });
+assert.doesNotMatch(chatMishear.answer, /Did you mean agentic AI/);
 
 console.log("voice-brain tests passed");

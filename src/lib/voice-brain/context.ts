@@ -1,6 +1,7 @@
 import type { AgentTurn, Thread } from "./types";
 import { bestEntry } from "./retrieve";
 import { normalize } from "./text";
+import { correctTranscript } from "./vocabulary";
 
 const PORTFOLIO =
   /\b(tushant|sharma|oraczen|ivy|amey|dpi|dairy profit|farm credit|emb global|filmboard|byju|extramarks)\b/i;
@@ -48,15 +49,17 @@ export function buildThread(history: AgentTurn[] | undefined, message: string): 
   let entity: string | null = null;
   for (const turn of turns) {
     if (turn.role !== "user") continue;
-    const hit = bestEntry(turn.content);
+    const correction = correctTranscript(turn.content, { topicId });
+    const heard = correction.ambiguous ? turn.content : correction.corrected;
+    const hit = bestEntry(heard);
     if (hit) {
       if (topicId && topicId !== hit.entry.id) previousTopicId = topicId;
       topicId = hit.entry.id;
       domain = hit.entry.domain;
     }
-    if (isPortfolioQuestion(turn.content)) {
+    if (isPortfolioQuestion(heard)) {
       domain = "portfolio";
-      entity = portfolioEntity(turn.content) ?? entity;
+      entity = portfolioEntity(heard) ?? entity;
     }
   }
   const lastUser = [...turns].reverse().find((turn) => turn.role === "user")?.content ?? "";
