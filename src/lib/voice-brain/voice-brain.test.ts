@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { answerFromPortfolio } from "../agent.ts";
+import { cms } from "../cms.ts";
+import { answerVoice } from "./answer-voice.ts";
+import type { AgentTurn } from "./types.ts";
+
+function say(message: string, history: AgentTurn[]) {
+  const heard = [...history, { role: "user" as const, content: message }];
+  const result = answerVoice(message, heard);
+  history.push({ role: "user", content: message }, { role: "assistant", content: result.displayText });
+  return result;
+}
+
+const hello = answerVoice("Hello");
+assert.match(hello.displayText, /hello|hi|hey/i);
+assert.equal(hello.scope, "SOCIAL");
+assert.doesNotMatch(hello.displayText, /experience, projects/i);
+
+assert.match(answerVoice("How are you?").displayText, /ready|good|well/i);
+assert.match(answerVoice("Nice to meet you").displayText, /assistant/i);
+assert.match(answerVoice("Thanks").displayText, /welcome|glad|anytime/i);
+assert.match(answerVoice("Okay").displayText, /alright|got it|right/i);
+assert.match(answerVoice("That's interesting.").displayText, /it is|alright|got it|right/i);
+assert.match(answerVoice("Goodbye").displayText, /goodbye|take care|conversation/i);
+
+const rag = answerVoice("What is RAG?");
+assert.match(rag.displayText, /retriev/i);
+assert.equal(rag.scope, "APPROVED_AI_TECH_KNOWLEDGE");
+assert.doesNotMatch(rag.displayText, /Tushant's portfolio documents/i);
+
+assert.match(answerVoice("What is cloud computing?").displayText, /compute|storage|internet/i);
+assert.match(answerVoice("What is a data lake?").displayText, /raw|files|governance|warehouse/i);
+assert.match(answerVoice("What is product-market fit?").displayText, /retention|demand|market/i);
+assert.match(answerVoice("Explain WebSockets").displayText, /connection|either way|persistent/i);
+
+const hybrid = answerVoice("What is hybrid search?");
+assert.match(hybrid.displayText, /keyword/i);
+assert.match(hybrid.displayText, /semantic|vector/i);
+
+const thread: AgentTurn[] = [];
+const first = say("What is RAG?", thread);
+assert.match(first.displayText, /retriev/i);
+const why = say("Why do we need it?", thread);
+assert.match(why.displayText, /private|current|ground|documents|record/i);
+assert.doesNotMatch(why.displayText, /I don't have verified information/i);
+const limits = say("What are its limitations?", thread);
+assert.match(limits.displayText, /retrieval|chunk|hallucin/i);
+const improve = say("How can we improve that?", thread);
+assert.match(improve.displayText, /hybrid|chunk|metadata|rerank/i);
+
+const switched: AgentTurn[] = [];
+say("What is RAG?", switched);
+const mortgage = say("What is a mortgage?", switched);
+assert.match(mortgage.displayText, /property|loan|borrower/i);
+assert.doesNotMatch(mortgage.displayText, /retrieval-augmented/i);
+const risks = say("What are its risks?", switched);
+assert.match(risks.displayText, /document|rate|cycle|error/i);
+assert.doesNotMatch(risks.displayText, /retrieval-augmented|chunk boundar/i);
+
+const different = say("How is it different from RAG?", [
+  { role: "user", content: "What is hybrid search?" },
+  { role: "assistant", content: "Hybrid search combines keyword and semantic retrieval." },
+]);
+assert.match(different.displayText, /retrieval technique|broader|not interchangeable|architecture/i);
+assert.equal(different.intent, "COMPARISON_REQUEST");
+
+const who = answerVoice("Who is Tushant?");
+assert.match(who.displayText, /Tushant/);
+assert.equal(who.scope, "VERIFIED_PORTFOLIO");
+assert.doesNotMatch(who.displayText, /I have worked|I led a team|My experience includes/i);
+
+const ivy = answerVoice("Explain IVY");
+assert.match(ivy.displayText, /IVY/);
+assert.match(ivy.displayText, /Farm Credit|farm visit|voice/i);
+assert.equal(ivy.scope, "VERIFIED_PORTFOLIO");
+
+const dpi = answerVoice("What is DPI?");
+assert.match(dpi.displayText, /Dairy Profit|Power BI|Farm Credit/i);
+
+const amey = answerVoice("What was the business impact of AMEY?");
+assert.match(amey.displayText, /AMEY|knowledge/i);
+assert.doesNotMatch(amey.displayText, /I have worked|My experience/i);
+
+const outside = answerVoice("Who is going to win the next election?");
+assert.equal(outside.scope, "OUTSIDE_KNOWLEDGE_SCOPE");
+assert.match(outside.displayText, /verified|won't|will not|make something up|invent/i);
+assert.match(outside.displayText, new RegExp(cms.resume.email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.match(outside.displayText, /8586023101|phone/i);
+assert.doesNotMatch(outside.displayText, /I think the winner|polls say/i);
+
+const medical = answerVoice("What medicine should I take for a headache?");
+assert.equal(medical.scope, "OUTSIDE_KNOWLEDGE_SCOPE");
+assert.match(medical.speechText, /reach Tushant/i);
+
+const chatThanks = answerFromPortfolio("Thanks", { channel: "chat" });
+assert.match(chatThanks.answer, /I don't have that information available right now/);
+assert.doesNotMatch(answerVoice("Thanks").displayText, /I don't have that information available right now/);
+
+const chatHello = answerFromPortfolio("Hello", { channel: "chat" });
+assert.match(chatHello.answer, /What would you like to know/);
+
+console.log("voice-brain tests passed");
